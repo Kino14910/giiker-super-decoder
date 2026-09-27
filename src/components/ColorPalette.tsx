@@ -1,5 +1,5 @@
 import { For } from 'solid-js'
-import { colors, useGameState } from '~/lib/gameState'
+import { colorNames, colors, useGameState } from '~/lib/gameState'
 
 export default function ColorPalette() {
   const gameState = useGameState()
@@ -21,7 +21,7 @@ export default function ColorPalette() {
                 gameState.over() ||
                 gameState.currentAttempt().includes(color)
               }
-              aria-label={`Select ${color} color`}
+              aria-label={`选择${colorNames[color]}（快捷键 ${index() + 1}）`}
             />
             <span class='text-xs text-gray-400 font-mono'>{index() + 1}</span>
           </div>

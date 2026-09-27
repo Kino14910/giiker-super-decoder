@@ -1,4 +1,4 @@
-import { type JSX } from 'solid-js'
+import { createMemo, type JSX } from 'solid-js'
 
 export interface PegProps {
   variant?: 'circle' | 'indicator'
@@ -32,33 +32,28 @@ const sizeMap = {
 }
 
 export function Peg(props: PegProps) {
-  const {
-    variant = 'circle',
-    color = 'gray',
-    customColor,
-    size = 'md',
-    opacity = 1,
-    shadow = false,
-    title,
-    class: className = '',
-  } = props
-
-  const classes = () => {
+  const classes = createMemo(() => {
+    const variant = props.variant ?? 'circle'
+    const color = props.color ?? 'gray'
+    const size = props.size ?? 'md'
     const sizeClass = sizeMap[variant][size]
     const shapeClass = 'rounded-full'
-    const shadowClass = shadow ? 'shadow-sm' : ''
+    const shadowClass = props.shadow ? 'shadow-sm' : ''
     const transitionClass =
       variant === 'indicator' ? 'transition-all duration-200' : ''
-    const colorClass = !(color === 'custom' && customColor)
+    const colorClass = !(color === 'custom' && props.customColor)
       ? colorMap[color]
       : ''
+    const className = props.class ?? ''
     return `${sizeClass} ${shapeClass} ${shadowClass} ${transitionClass} ${className} ${colorClass}`.trim()
-  }
+  })
 
-  const style = (): JSX.CSSProperties => {
-    if (color === 'custom' && customColor) {
+  const style = createMemo((): JSX.CSSProperties => {
+    const color = props.color ?? 'gray'
+    const opacity = props.opacity ?? 1
+    if (color === 'custom' && props.customColor) {
       return {
-        'background-color': customColor,
+        'background-color': props.customColor,
         opacity: opacity,
       }
     }
@@ -66,7 +61,7 @@ export function Peg(props: PegProps) {
       return { opacity: opacity }
     }
     return {}
-  }
+  })
 
-  return <div class={`${classes()}`} style={style()} title={title} />
+  return <div class={classes()} style={style()} title={props.title} />
 }

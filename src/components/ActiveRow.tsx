@@ -1,5 +1,5 @@
 import { For } from 'solid-js'
-import { colors, type ColorName, useGameState } from '~/lib/gameState'
+import { colorNames, colors, type ColorName, useGameState } from '~/lib/gameState'
 import { Peg } from './Peg'
 
 interface ActiveSlotProps {
@@ -23,6 +23,13 @@ function ActiveSlot(props: ActiveSlotProps) {
             }
           : {}
       }
+      role={props.color ? 'img' : 'textbox'}
+      aria-label={
+        props.color
+          ? colorNames[props.color]
+          : `第 ${props.index + 1} 个槽位，待填入颜色`
+      }
+      aria-current={props.isActive ? 'true' : undefined}
     >
       {!props.color && props.index + 1}
     </div>

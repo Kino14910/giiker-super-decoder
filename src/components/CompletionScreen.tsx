@@ -1,9 +1,15 @@
 import { For } from 'solid-js'
-import { levels, useGameState } from '~/lib/gameState'
+import { levelNumbers, useGameState } from '~/lib/gameState'
 
 export function CompletionScreen() {
   const gameState = useGameState()
   const stats = gameState.levelStats
+
+  const handleResetAll = () => {
+    if (window.confirm('确定要清空所有数据吗？所有关卡进度和统计将被删除，此操作不可恢复。')) {
+      gameState.resetAll()
+    }
+  }
 
   return (
     <div class='flex flex-col items-center justify-center py-12 px-4'>
@@ -18,7 +24,7 @@ export function CompletionScreen() {
           通关统计
         </h3>
         <div class='space-y-2'>
-          <For each={Object.keys(levels).map(k => parseInt(k))}>
+          <For each={levelNumbers}>
             {lvl => (
               <div class='flex items-center justify-between text-sm'>
                 <span class='text-gray-600'>关卡 {lvl}</span>
@@ -45,7 +51,7 @@ export function CompletionScreen() {
           重新开始
         </button>
         <button
-          onClick={() => gameState.resetAll()}
+          onClick={handleResetAll}
           class='px-6 py-3 bg-red-500 hover:bg-red-600 text-white font-semibold rounded-lg transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-red-400 focus:ring-offset-2'
         >
           清空数据

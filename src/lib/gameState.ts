@@ -1,5 +1,5 @@
 import {
-    createContext,
+  createContext,
   createMemo,
   createSignal,
   useContext,
@@ -26,6 +26,16 @@ export const colors = {
   blue: '#3498db',
   purple: '#9b59b6',
 } as const
+
+export const colorNames: Record<ColorName, string> = {
+  red: '红色',
+  orange: '橙色',
+  yellow: '黄色',
+  green: '绿色',
+  cyan: '青色',
+  blue: '蓝色',
+  purple: '紫色',
+}
 
 export const lengthToColors = {
   4: ['red', 'green', 'blue', 'purple'],
@@ -69,17 +79,21 @@ export const levels = {
   },
   3: {
     length: 4,
-    numSelectableBalls: 5,
+    numSelectableBalls: 6,
     maxAttempts: 8,
-    colors: lengthToColors[5],
+    colors: lengthToColors[6],
   },
   4: {
     length: 4,
-    numSelectableBalls: 5,
+    numSelectableBalls: 7,
     maxAttempts: 8,
-    colors: lengthToColors[5],
+    colors: lengthToColors[7],
   },
 } as const satisfies Record<number, LevelConfig>
+
+export const levelNumbers = Object.keys(levels).map(Number) as Array<
+  keyof typeof levels
+>
 
 type LevelNumber = keyof typeof levels
 
@@ -87,7 +101,6 @@ interface SavedGame {
   level: LevelNumber
   attempts: Attempt[]
   currentAttempt: (ColorName | null)[]
-  currentRow: number
   currentSlotIndex: number
   success: boolean
   over: boolean
@@ -95,6 +108,7 @@ interface SavedGame {
   shuffledPassword: ColorName[]
   completed: boolean
   levelStats: Record<number, number>
+  elapsedSeconds: number
 }
 
 const storageKey = 'mastermind-save'
@@ -150,6 +164,10 @@ function isValidSlotList(
 function hasUniqueFilledColors(value: readonly (ColorName | null)[]): boolean {
   const filled = value.filter((color): color is ColorName => color !== null)
   return new Set(filled).size === filled.length
+}
+
+function countFilledSlots(value: readonly (ColorName | null)[]): number {
+  return value.filter(color => color !== null).length
 }
 
 function isFeedback(value: unknown, length: number): value is Feedback {
@@ -233,30 +251,44 @@ function parseSavedGame(raw: string): SavedGame | null {
     return null
   }
 
-  const currentRow = saved.currentRow
-  if (!isIntegerInRange(currentRow, 0, levelConfig.maxAttempts)) return null
-
   const currentSlotIndex = saved.currentSlotIndex
   if (!isIntegerInRange(currentSlotIndex, 0, levelConfig.length)) return null
+
+  // #3: currentSlotIndex must match the number of filled slots in currentAttempt
+  if (countFilledSlots(saved.currentAttempt) !== currentSlotIndex) return null
 
   if (
     typeof saved.success !== 'boolean' ||
     typeof saved.over !== 'boolean' ||
     typeof saved.isHardMode !== 'boolean' ||
     typeof saved.completed !== 'boolean' ||
-    !isLevelStats(saved.levelStats)
+    !isLevelStats(saved.levelStats) ||
+    !isIntegerInRange(saved.elapsedSeconds, 0, Number.MAX_SAFE_INTEGER)
   ) {
     return null
   }
-  if (saved.attempts.length !== currentRow) return null
+
+  const attemptsList = saved.attempts
   if (saved.success && saved.over) return null
-  if (saved.over && currentRow < levelConfig.maxAttempts) return null
+  if (saved.over && attemptsList.length < levelConfig.maxAttempts) return null
+
+  // #4: if success is true, the last attempt must have correctPositions === length
+  if (saved.success && attemptsList.length > 0) {
+    const lastAttempt = attemptsList[attemptsList.length - 1]
+    if (lastAttempt.feedback.correctPositions !== levelConfig.length) {
+      return null
+    }
+  }
+
+  // If not in progress (success or over), currentSlotIndex should be 0 or length
+  if ((saved.success || saved.over) && currentSlotIndex !== 0 && currentSlotIndex !== levelConfig.length) {
+    return null
+  }
 
   return {
     level: saved.level,
-    attempts: saved.attempts,
+    attempts: attemptsList,
     currentAttempt: saved.currentAttempt,
-    currentRow,
     currentSlotIndex,
     success: saved.success,
     over: saved.over,
@@ -264,6 +296,7 @@ function parseSavedGame(raw: string): SavedGame | null {
     shuffledPassword: saved.shuffledPassword,
     completed: saved.completed,
     levelStats: saved.levelStats,
+    elapsedSeconds: saved.elapsedSeconds,
   }
 }
 
@@ -345,7 +378,6 @@ export interface GameState {
   level: Accessor<LevelNumber>
   currentAttempt: Accessor<(ColorName | null)[]>
   attempts: Accessor<Attempt[]>
-  currentRow: Accessor<number>
   currentSlotIndex: Accessor<number>
   success: Accessor<boolean>
   over: Accessor<boolean>
@@ -357,6 +389,7 @@ export interface GameState {
   isLastLevel: Accessor<boolean>
   levelStats: Accessor<Record<number, number>>
   totalAttempts: Accessor<number>
+  elapsedSeconds: Accessor<number>
   initGame: (targetLevel?: LevelNumber) => void
   selectColor: (color: ColorName) => void
   undoColor: () => void
@@ -367,6 +400,7 @@ export interface GameState {
   loadGame: () => void
   setHardMode: (value: boolean) => void
   clearProgress: () => void
+  tick: () => void
   getPassword: () => ColorName[]
 }
 
@@ -376,7 +410,6 @@ export function createGameState(): GameState {
     [],
   )
   const [attempts, setAttempts] = createSignal<Attempt[]>([])
-  const [currentRow, setCurrentRow] = createSignal(0)
   const [currentSlotIndex, setCurrentSlotIndex] = createSignal(0)
   const [success, setSuccess] = createSignal(false)
   const [over, setOver] = createSignal(false)
@@ -384,11 +417,13 @@ export function createGameState(): GameState {
   const [shuffledPassword, setShuffledPassword] = createSignal<ColorName[]>([])
   const [completed, setCompleted] = createSignal(false)
   const [levelStats, setLevelStats] = createSignal<Record<number, number>>({})
+  const [elapsedSeconds, setElapsedSeconds] = createSignal(0)
 
   const currentLevel = createMemo<LevelConfig>(() => levels[level()])
   const maxAttempts = createMemo(() => currentLevel().maxAttempts)
   const currentColors = createMemo(() => currentLevel().colors)
-  const isLastLevel = createMemo(() => !levels[(level() + 1) as LevelNumber])
+  // #5: use `in` operator instead of unsafe type cast
+  const isLastLevel = createMemo(() => !(level() + 1 in levels))
   const totalAttempts = createMemo(() =>
     Object.values(levelStats()).reduce((sum, count) => sum + count, 0),
   )
@@ -407,7 +442,6 @@ export function createGameState(): GameState {
         level: level(),
         attempts: attempts(),
         currentAttempt: currentAttempt(),
-        currentRow: currentRow(),
         currentSlotIndex: currentSlotIndex(),
         success: success(),
         over: over(),
@@ -415,6 +449,7 @@ export function createGameState(): GameState {
         shuffledPassword: shuffledPassword(),
         completed: completed(),
         levelStats: levelStats(),
+        elapsedSeconds: elapsedSeconds(),
       }
       localStorage.setItem(storageKey, JSON.stringify(data))
     } catch (error) {
@@ -436,7 +471,6 @@ export function createGameState(): GameState {
       setLevel(saved.level)
       setAttempts(saved.attempts)
       setCurrentAttempt(saved.currentAttempt)
-      setCurrentRow(saved.currentRow)
       setCurrentSlotIndex(saved.currentSlotIndex)
       setSuccess(saved.success)
       setOver(saved.over)
@@ -444,6 +478,7 @@ export function createGameState(): GameState {
       setShuffledPassword(saved.shuffledPassword)
       setCompleted(saved.completed)
       setLevelStats(saved.levelStats)
+      setElapsedSeconds(saved.elapsedSeconds)
       return true
     } catch (error) {
       console.warn('Unable to load saved game state.', error)
@@ -458,10 +493,10 @@ export function createGameState(): GameState {
     setShuffledPassword(generatePassword(levelConfig.length, levelConfig.colors))
     setCurrentAttempt(Array(levelConfig.length).fill(null))
     setAttempts([])
-    setCurrentRow(0)
     setCurrentSlotIndex(0)
     setSuccess(false)
     setOver(false)
+    setElapsedSeconds(0)
     if (persist) {
       saveToStorage()
     } else {
@@ -492,12 +527,11 @@ export function createGameState(): GameState {
       setCurrentSlotIndex(0)
     }
 
-    setCurrentRow(updatedAttempts.length)
     saveToStorage()
   }
 
   const selectColor = (color: ColorName) => {
-    if (currentRow() >= maxAttempts() || success() || over()) return
+    if (attempts().length >= maxAttempts() || success() || over()) return
     if (!currentColors().includes(color)) return
     if (currentAttempt().includes(color)) return
 
@@ -531,7 +565,7 @@ export function createGameState(): GameState {
 
   const nextLevel = () => {
     const next = (level() + 1) as LevelNumber
-    if (levels[next]) {
+    if (next in levels) {
       initGame(next, true)
     } else {
       setCompleted(true)
@@ -566,11 +600,16 @@ export function createGameState(): GameState {
     saveToStorage()
   }
 
+  const tick = () => {
+    if (success() || over() || completed()) return
+    setElapsedSeconds(prev => prev + 1)
+    saveToStorage()
+  }
+
   return {
     level,
     currentAttempt,
     attempts,
-    currentRow,
     currentSlotIndex,
     success,
     over,
@@ -582,6 +621,7 @@ export function createGameState(): GameState {
     isLastLevel,
     levelStats,
     totalAttempts,
+    elapsedSeconds,
     initGame,
     selectColor,
     undoColor,
@@ -592,6 +632,7 @@ export function createGameState(): GameState {
     loadGame,
     setHardMode,
     clearProgress,
+    tick,
     getPassword: () => shuffledPassword(),
   }
 }

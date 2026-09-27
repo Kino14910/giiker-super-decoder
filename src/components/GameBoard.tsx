@@ -7,7 +7,6 @@ import EmptyRow from './EmptyRow'
 export default function GameBoard() {
   const gameState = useGameState()
   const attempts = gameState.attempts
-  const currentRow = gameState.currentRow
   const maxAttempts = gameState.maxAttempts
   const success = gameState.success
   const over = gameState.over
@@ -32,7 +31,7 @@ export default function GameBoard() {
 
       <For each={attempts()}>{attempt => <AttemptRow attempt={attempt} />}</For>
 
-      <Show when={currentRow() < maxAttempts() && !success() && !over()}>
+      <Show when={attempts().length < maxAttempts() && !success() && !over()}>
         <ActiveRow />
       </Show>
 

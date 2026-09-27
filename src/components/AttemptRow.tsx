@@ -1,5 +1,6 @@
-import { For } from 'solid-js'
+import { For, createMemo } from 'solid-js'
 import {
+  colorNames,
   colors,
   feedbackColors,
   feedbackOpacity,
@@ -17,8 +18,9 @@ export default function AttemptRow(props: AttemptRowProps) {
   const gameState = useGameState()
   const isHardMode = gameState.isHardMode
   const currentLevel = gameState.currentLevel
-  const individualFeedback = () =>
-    getIndividualFeedback(props.attempt.attempt, gameState.getPassword())
+  const individualFeedback = createMemo(() =>
+    getIndividualFeedback(props.attempt.attempt, gameState.getPassword()),
+  )
 
   const getIndicatorColor = (
     status: 'correct' | 'wrong-position' | 'wrong',
@@ -33,6 +35,17 @@ export default function AttemptRow(props: AttemptRowProps) {
     }
   }
 
+  const getIndicatorTitle = (status: 'correct' | 'wrong-position' | 'wrong') => {
+    switch (status) {
+      case 'correct':
+        return '位置正确'
+      case 'wrong-position':
+        return '颜色正确，位置错误'
+      case 'wrong':
+        return '颜色不在密码中'
+    }
+  }
+
   return (
     <div class='flex items-center justify-center gap-4 mb-3'>
       {!isHardMode() ? (
@@ -42,13 +55,9 @@ export default function AttemptRow(props: AttemptRowProps) {
               {color => (
                 <div
                   class={`w-10 h-10 rounded-lg ${color ? 'shadow-sm' : 'bg-gray-100'}`}
-                  style={
-                    color
-                      ? {
-                          'background-color': colors[color],
-                        }
-                      : {}
-                  }
+                  style={color ? { 'background-color': colors[color] } : {}}
+                  role={color ? 'img' : undefined}
+                  aria-label={color ? colorNames[color] : undefined}
                 />
               )}
             </For>
@@ -67,13 +76,7 @@ export default function AttemptRow(props: AttemptRowProps) {
                       : feedbackOpacity.default
                   }
                   shadow
-                  title={
-                    status === 'correct'
-                      ? 'Position correct'
-                      : status === 'wrong-position'
-                        ? 'Color exists, wrong position'
-                        : 'Color not in combination'
-                  }
+                  title={getIndicatorTitle(status)}
                 />
               )}
             </For>
@@ -86,13 +89,9 @@ export default function AttemptRow(props: AttemptRowProps) {
               {color => (
                 <div
                   class={`w-10 h-10 md:w-12 md:h-12 rounded-lg ${color ? 'shadow-md border-2 border-gray-200' : 'bg-gray-100'}`}
-                  style={
-                    color
-                      ? {
-                          'background-color': colors[color],
-                        }
-                      : {}
-                  }
+                  style={color ? { 'background-color': colors[color] } : {}}
+                  role={color ? 'img' : undefined}
+                  aria-label={color ? colorNames[color] : undefined}
                 />
               )}
             </For>
@@ -105,7 +104,7 @@ export default function AttemptRow(props: AttemptRowProps) {
                   variant='circle'
                   color='green'
                   shadow
-                  title='Correct position'
+                  title='位置正确'
                 />
               )}
             </For>
@@ -115,7 +114,7 @@ export default function AttemptRow(props: AttemptRowProps) {
                   variant='circle'
                   color='blue'
                   shadow
-                  title='Correct color, wrong position'
+                  title='颜色正确，位置错误'
                 />
               )}
             </For>
@@ -130,7 +129,7 @@ export default function AttemptRow(props: AttemptRowProps) {
               ).fill(0)}
             >
               {() => (
-                <Peg variant='circle' color='gray' shadow title='No match' />
+                <Peg variant='circle' color='gray' shadow title='不匹配' />
               )}
             </For>
           </div>
