@@ -7,5 +7,6 @@ export default defineConfig({
   plugins: [solidStart(), tailwindcss(), nitro({ preset: 'vercel' })] as PluginOption[],
   optimizeDeps: {
     exclude: ['source-map-js'],
+    include: ['@solidjs/start > @jridgewell/resolve-uri'],
   },
 })
