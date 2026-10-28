@@ -296,6 +296,7 @@ export default function MastermindGame() {
                 >
                   重开
                 </button>
+                <Tutorial />
               </div>
             </div>
 
@@ -316,8 +317,6 @@ export default function MastermindGame() {
               onClear={clearSlot}
             />
           </div>
-
-          <Tutorial />
         </Show>
       </div>
 
